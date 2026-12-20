@@ -736,6 +736,7 @@ main{max-width:1600px;margin:auto;padding:18px clamp(12px,3vw,48px) 22px}
 .room-assignment{margin:3px 0 5px 30px;border-radius:6px;background:#f7f4fa;color:#523e71;font-size:12px}
 .room-assignment summary{min-height:32px;box-sizing:border-box;padding:7px 8px;cursor:pointer;font-weight:650;overflow-wrap:anywhere}
 .room-assignment-list{display:grid;gap:4px;list-style:none;margin:0;padding:1px 8px 8px}
+.room-assignment .booking-note{margin:0;padding:0 8px 8px;font-size:inherit}
 .room-assignment-list li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;overflow-wrap:anywhere}
 .room-number{font-weight:650}
 .leaflet-popup-content .room-assignment{margin-left:0}
@@ -1711,24 +1712,50 @@ const draftHotels = {
   zhuzhou:'株洲美的万豪酒店',
   guangzhou:'广州白天鹅宾馆'
 };
-const defaultRoomGroups = [
-  ['波','昊昊'],
-  ['迪','瞿','阳阳'],
-  ['二娘娘','梅阿姨','康康'],
-  ['文','莹','天天'],
-  ['三姨父','三娘娘'],
-  ['大姨父','大娘娘']
+const roomGroups = [
+  {type:'标间', people:['波','三娘娘','三姨父']},
+  {type:'大床房', people:['迪','瞿','康']},
+  {type:'标间', people:['梅阿姨','二娘娘','阳']},
+  {type:'大床房或标间', people:['大娘娘','大姨父']},
+  {type:'大床房或标间', people:['莹爸','莹妈']},
+  {type:'标间', people:['文','莹','昊','天']}
 ];
-const roomAlternatives = {
-  ganzhou:{
-    初二:[
-      ['波','三姨父','三娘娘'],
-      ['昊昊','文','莹'],
-      ['大姨父','大娘娘','天天'],
-      ['迪','瞿','阳阳'],
-      ['二娘娘','梅阿姨','康康']
+const gexiancunBooking = {
+  night:'初三', hotel:'望舒·Relay Villa·影音度假美宿(葛仙山镇店)', platform:'智行', breakfast:'无早',
+  cancellation:'最晚入住当天可取消',
+  note:'「拾光影」房型标为四人间，名单有 6 人，请和酒店确认实际入住上限。',
+  rooms:[
+    {type:'四人间', name:'拾光影', beds:'3 张 1.5 米床', people:['迪','瞿','二娘娘','阳','梅阿姨','康'], price:770},
+    {type:'双床房', name:'揽星河', beds:'2 张 1.5 米床', people:['文','大娘娘','大姨父','昊'], price:554},
+    {type:'双床房', name:'揽星河', beds:'2 张 1.5 米床', people:['波','三娘娘','三姨父'], price:554},
+    {type:'双床房', name:'揽星河', beds:'2 张 1.5 米床', people:['莹爸','莹妈','莹','天'], price:554}
+  ]
+};
+const jiangxiBookings = {
+  wuyuan:{
+    night:'初一', hotel:'婺源树边·樟舍', platform:'智行', breakfast:'无早', cancellation:'2 月 3 日前免费取消',
+    rooms:[
+      {type:'标间', name:'柏', people:['文','莹','昊','天'], price:410},
+      {type:'标间', name:'梧', people:['波','三娘娘','三姨父'], price:336},
+      {type:'大床房', name:'桂', people:['莹爸','莹妈'], price:302},
+      {type:'大床房', name:'椿', people:['大娘娘','大姨父'], price:302},
+      {type:'大床房', name:'榕', people:['梅阿姨','二娘娘','康'], price:318},
+      {type:'大床房', name:'樟', people:['迪','瞿','阳'], price:369}
     ]
-  }
+  },
+  huangling:{
+    night:'初二', hotel:'凡宿民宿(篁岭景区店)', platform:'携程', breakfast:'无早', cancellation:'2 月 6 日前免费取消',
+    rooms:[
+      {type:'亲子房', name:'清心', people:['迪','瞿','阳'], price:506, platform:'智行'},
+      {type:'双床房', name:'轻奢', people:['波','昊'], price:451, platform:'智行'},
+      {type:'大床房', name:'清风', people:['文','莹'], price:474},
+      {type:'大床房', name:'山景', people:['大娘娘','大姨父'], price:474},
+      {type:'大床房', name:'主题', people:['莹爸','莹妈'], price:474},
+      {type:'大床房', name:'阳光', people:['梅阿姨','二娘娘','康'], price:474},
+      {type:'大床房', name:'精致', people:['三娘娘','三姨父'], price:474, platform:'飞猪'}
+    ]
+  },
+  gexiancun:gexiancunBooking
 };
 const plans = [
   {id:'1', color:'#885800', stayLabels:{wuchuan:'初四抵达 · 连住两晚'},
@@ -1743,21 +1770,21 @@ const plans = [
     returnStops:['ganzhou','nanchang','hefei'],
     days:['初一','初二','初三','初五'],
     note:'初一住南昌，初二住赣州。初三到佛山连住两晚，初四全天在佛山。初五到广州住一晚，初六住赣州、初七住南昌，初八回合肥。'},
-  {id:'3', color:'#773d9b', region:'江西', endDate:'12',
+  {id:'3', color:'#773d9b', region:'江西', endDate:'12', bookings:jiangxiBookings,
     outbound:['hefei','wuyuan','huangling','gexiancun','longhushan','yingtan','wentang'],
     days:['初一','初二','初三','初四','初四','初五'],
     returnStops:['nanchang','hefei'], returnDays:['初六','初七'],
     nights:{wuyuan:['初一'],huangling:['初二'],gexiancun:['初三'],yingtan:['初四'],wentang:['初五'],nanchang:['初六']},
     extraStops:{wunuzhou:'初一下午 · 可选游览',longhushan:'初四白天 · 景区附近可留宿'},
     note:'上饶连住三晚，每晚换一处：婺源县城、篁岭、葛仙村。初四从葛仙村直达龙虎山，晚宿鹰潭市区，也可住龙虎山附近。初五到宜春温汤泡温泉，初六住南昌市区，初七回合肥。婺女洲是初一下午可选短停，往返里程另计。'},
-  {id:'4', color:'#9c3a24', region:'江西', endDate:'11',
+  {id:'4', color:'#9c3a24', region:'江西', endDate:'11', bookings:{gexiancun:gexiancunBooking},
     outbound:['hefei','nanchang','longhushan','yingtan','gexiancun','huangling','wuyuan'],
     days:['初一','初二','初二','初三','初四','初五'],
     returnStops:['hefei'], returnDays:['初六'],
     nights:{nanchang:['初一'],yingtan:['初二'],gexiancun:['初三'],huangling:['初四'],wuyuan:['初五']},
     extraStops:{wunuzhou:'初五下午 · 可选游览',longhushan:'初二白天 · 景区附近可留宿'},
     note:'初一住南昌市区，初二从南昌直达龙虎山，晚宿鹰潭市区，也可住龙虎山附近。初三住葛仙村，初四住篁岭，初五住婺源县城，下午可去婺女洲，初六从婺源回合肥。婺女洲往返里程另计。'},
-  {id:'5', color:'#287143', region:'江西', endDate:'11',
+  {id:'5', color:'#287143', region:'江西', endDate:'11', bookings:jiangxiBookings,
     outbound:['hefei','wuyuan','huangling','gexiancun','longhushan','yingtan'],
     days:['初一','初二','初三','初四','初四'],
     returnStops:['nanchang','hefei'], returnDays:['初五','初六'],
@@ -1941,36 +1968,47 @@ function dayForPlace(place) {
 }
 
 function hotelLines(place) {
+  const booking = activePlan.bookings?.[place.id];
   const area = activePlan.region === '江西' && jiangxiStayAreas[place.id];
   const label = area ? '住宿区域 ' + area : '暂定酒店 ' + draftHotels[place.id];
   return (activePlan.nights[place.id] ?? []).map(nights =>
-    nights + '晚 · ' + label);
+    nights + '晚 · ' + (booking?.night === nights ? '已订 ' + booking.hotel : label));
 }
 
-function roomAssignment(label, groups) {
-  const people = groups.reduce((total,group) => total + group.length,0);
+function roomAssignment(label, groups, booking) {
+  const people = groups.reduce((total,group) => total + group.people.length,0);
   const details = node('details','room-assignment');
   details.append(node('summary','',label + ' · ' + groups.length + ' 间 / ' + people + ' 人'));
+  if (booking) {
+    const total = groups.reduce((sum,room) => sum + room.price,0);
+    details.append(node('p','booking-note',booking.breakfast + ' · ' + booking.cancellation +
+      '（具体时刻以订单为准） · 合计 ' + total.toLocaleString('zh-CN') + ' 元'));
+    if (booking.note) details.append(node('p','booking-note',booking.note));
+  }
   const rooms = node('ol','room-assignment-list');
-  groups.forEach((group,index) => {
+  groups.forEach(({type,name,people,price,platform,beds},index) => {
     const room = node('li','');
-    room.append(node('span','room-number','第 ' + (index + 1) + ' 间'),
-      node('span','',group.join('、') + '（' + group.length + ' 人）'));
+    const title = name ? '【' + name + '】' + type : '第 ' + (index + 1) + ' 间 · ' + type;
+    const occupants = people.join('、') + '（' + people.length + ' 人）';
+    const order = booking ? ' · ' + price + ' 元 · ' + (platform ?? booking.platform) : '';
+    room.append(node('span','room-number',title),node('span','',(beds ? beds + ' · ' : '') + occupants + order));
     rooms.append(room);
   });
   details.append(rooms);
+  if (booking) {
+    const assigned = new Set(groups.flatMap(group => group.people));
+    const missing = roomGroups.flatMap(group => group.people).filter(person => !assigned.has(person));
+    if (missing.length) details.append(node('p','booking-note','待确认住宿人员：' + missing.join('、')));
+  }
   return details;
 }
 
 function roomDetails(place) {
   const nights = (activePlan.nights[place.id] ?? []).flatMap(days => days.split('、'));
-  return nights.flatMap(night => {
-    const groups = activePlan.roomGroupsByNight?.[night] ?? defaultRoomGroups;
-    const details = [roomAssignment(night + '晚暂定分房',groups)];
-    const alternative = roomAlternatives[place.id]?.[night];
-    if (alternative) details.push(roomAssignment(night + '晚分房备选',alternative));
-    return details;
-  });
+  const booking = activePlan.bookings?.[place.id];
+  return nights.map(night => booking?.night === night
+    ? roomAssignment(night + '晚已订分房',booking.rooms,booking)
+    : roomAssignment(night + '晚分房安排',roomGroups));
 }
 
 function popup(place) {
