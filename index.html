@@ -878,6 +878,8 @@ html{scroll-padding-block:12px}
 .expense-summary,.expense-items{list-style:none;padding:0;margin:10px 0 0}
 .expense-summary li{display:flex;justify-content:space-between;gap:6px;padding:6px 0;border-bottom:1px solid #ebefea;font-size:14px}
 .expense-list-section{margin-top:18px}
+.family-expense-table{margin-top:8px}
+.family-expense-table td,.family-expense-table th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 #lodging-expense-plan{margin-bottom:14px}
 #lodging-expense-plan summary{cursor:pointer;font-weight:650}
 #lodging-expense-plan button{margin-top:8px}
@@ -1057,6 +1059,15 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #20
         </div>
       </div>
     </div>
+    <section id="family-expense-overview" class="expense-list-section" aria-labelledby="family-expense-title">
+      <h3 id="family-expense-title">各家费用汇总</h3>
+      <table class="drive-table family-expense-table" aria-labelledby="family-expense-title">
+        <thead><tr><th scope="col">费用</th><th scope="col">波家</th><th scope="col">文家</th><th scope="col">迪家</th></tr></thead>
+        <tbody id="family-expense-categories"></tbody>
+        <tfoot id="family-expense-totals"></tfoot>
+      </table>
+      <p id="family-expense-note" class="expense-muted"></p>
+    </section>
     <div class="expense-list-section" aria-labelledby="expense-list-title">
       <details id="lodging-expense-plan" class="expense-card">
         <summary>推荐方案各晚住宿账单</summary>
@@ -2335,6 +2346,12 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
     ['赵小迪',{adults:4,children:2}],
     ['孙文',{adults:6,children:2}]
   ]);
+  const tripFamilies = [
+    {name:'孙晓波', label:'波家', people:['波','三姨父','三娘娘']},
+    {name:'孙文', label:'文家', people:['莹','莹爸','莹妈','天','文','大姨父','大娘娘','昊']},
+    {name:'赵小迪', label:'迪家', people:['二娘娘','梅阿姨','康','迪','瞿','阳']}
+  ];
+  const familyExpenseCategories = ['住宿','餐饮','门票'];
   const ownCategories = new Set(['油费 / 充电','高速费','停车','购物']);
   const eligibleChildFamily = '赵小迪';
   const currency = new Intl.NumberFormat('zh-CN',{style:'currency',currency:'CNY'});
@@ -2539,17 +2556,12 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
   }
 
   function setupLodgingImport() {
-    const roomFamilies = [
-      {name:'孙晓波', label:'波家', people:['波','三姨父','三娘娘']},
-      {name:'孙文', label:'文家', people:['莹','莹爸','莹妈','天','文','大姨父','大娘娘','昊']},
-      {name:'赵小迪', label:'迪家', people:['二娘娘','梅阿姨','康','迪','瞿','阳']}
-    ];
     const dates = {'初一':'2027-02-06','初二':'2027-02-07','初三':'2027-02-08','初四':'2027-02-09','初五':'2027-02-10'};
     const entries = [];
-    const totals = roomFamilies.map(()=>0);
+    const totals = tripFamilies.map(()=>0);
     const table = element('table','','drive-table');
     table.setAttribute('aria-label','推荐方案各晚房费');
-    table.createTHead().insertRow().append(...['入住晚',...roomFamilies.map(family=>family.label)]
+    table.createTHead().insertRow().append(...['入住晚',...tripFamilies.map(family=>family.label)]
       .map(text=>{
         const cell = element('th',text);
         cell.scope = 'col';
@@ -2557,21 +2569,21 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
       }));
     const body = table.createTBody();
     for (const [place,booking] of Object.entries(recommendedBookings)) {
-      const cents = roomFamilies.map(()=>0);
-      const guests = roomFamilies.map(()=>new Set());
+      const cents = tripFamilies.map(()=>0);
+      const guests = tripFamilies.map(()=>new Set());
       for (const room of booking.rooms) {
         // 波家的房间优先整间归波家，包括与其他家庭混住的房间。
-        const index = roomFamilies.findIndex(family=>room.people.some(person=>family.people.includes(person)));
+        const index = tripFamilies.findIndex(family=>room.people.some(person=>family.people.includes(person)));
         if (index === -1) continue;
         cents[index] += room.price * 100;
         for (const person of room.people) {
-          if (roomFamilies[index].people.includes(person)) guests[index].add(person);
+          if (tripFamilies[index].people.includes(person)) guests[index].add(person);
         }
       }
       body.insertRow().append(element('td',booking.night),...cents.map(value=>element('td',displayMoney(value))));
       cents.forEach((value,index)=>{
         if (!value) return;
-        const family = roomFamilies[index];
+        const family = tripFamilies[index];
         totals[index] += value;
         entries.push({
           id:'recommended-lodging-' + place + '-' + index, cents:value, category:'住宿', date:dates[booking.night],
@@ -2594,6 +2606,50 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
       if (!saved) importStatus.textContent = '当前浏览器无法保存住宿账单，请重试。';
       else importStatus.textContent = added ? '已导入 ' + added + ' 笔住宿账单，垫付人待补填。' : '这些住宿账单已在明细中。';
     });
+    return totals;
+  }
+
+  function familyExpenseRow(label, values) {
+    const row = element('tr','');
+    const heading = element('th',label);
+    heading.scope = 'row';
+    row.append(heading,...values.map(value=>element('td',displayMoney(value))));
+    return row;
+  }
+
+  function renderFamilyExpenses() {
+    const byCategory = new Map(familyExpenseCategories.map(name=>[name,new Map()]));
+    let unassigned = 0;
+    let hasLodging = false;
+    for (const expense of expenses) {
+      const totals = byCategory.get(expense.category);
+      if (!totals) continue;
+      if (expense.category === '住宿') hasLodging = true;
+      const allocation = expense.split ?? expense.pendingSplit;
+      if (!allocation) {
+        unassigned += expense.cents;
+        continue;
+      }
+      const amounts = shares(expense.cents,allocation);
+      allocation.participants.forEach((name,index)=>{
+        totals.set(name,(totals.get(name) ?? 0) + amounts[index]);
+      });
+    }
+    const rows = familyExpenseCategories.map(name=>{
+      const totals = byCategory.get(name);
+      return name === '住宿' && !hasLodging ? plannedLodging :
+        tripFamilies.map(family=>totals.get(family.name) ?? 0);
+    });
+    document.getElementById('family-expense-categories').replaceChildren(
+      ...rows.map((values,index)=>familyExpenseRow(familyExpenseCategories[index],values)));
+    document.getElementById('family-expense-totals').replaceChildren(familyExpenseRow('合计',
+      tripFamilies.map((family,index)=>rows.reduce((sum,values)=>sum + values[index],0))));
+    const messages = [];
+    if (!hasLodging) messages.push('住宿暂按推荐方案已订房费列示，录入住宿账单后按账单统计。');
+    if (unassigned) messages.push('另有 ' + displayMoney(unassigned) + ' 尚未选择分摊家庭。');
+    const note = document.getElementById('family-expense-note');
+    note.textContent = messages.join(' ');
+    note.hidden = !messages.length;
   }
 
   function action(label, description, handler) {
@@ -2657,6 +2713,7 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
       return row;
     }));
     renderSettlement();
+    renderFamilyExpenses();
 
     const ordered = [...expenses].sort((a,b)=>b.date.localeCompare(a.date));
     ledger.replaceChildren(...ordered.map(expenseRow));
@@ -2919,9 +2976,9 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
     headcountInputs.set(name,{label:countLabel,input:count,title:countTitle});
   }
   resetForm();
+  const plannedLodging = setupLodgingImport();
   loadLedger();
   renderLedger();
-  setupLodgingImport();
 })();
 
 </script>
