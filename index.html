@@ -878,6 +878,9 @@ html{scroll-padding-block:12px}
 .expense-summary,.expense-items{list-style:none;padding:0;margin:10px 0 0}
 .expense-summary li{display:flex;justify-content:space-between;gap:6px;padding:6px 0;border-bottom:1px solid #ebefea;font-size:14px}
 .expense-list-section{margin-top:18px}
+#lodging-expense-plan{margin-bottom:14px}
+#lodging-expense-plan summary{cursor:pointer;font-weight:650}
+#lodging-expense-plan button{margin-top:8px}
 .expense-split{margin-top:12px}
 .expense-split summary{cursor:pointer;font-size:14px;font-weight:650;padding-block:8px}
 .expense-split-fields{grid-template-columns:1fr}
@@ -1055,6 +1058,13 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #20
       </div>
     </div>
     <div class="expense-list-section" aria-labelledby="expense-list-title">
+      <details id="lodging-expense-plan" class="expense-card">
+        <summary>推荐方案各晚住宿账单</summary>
+        <div id="lodging-expense-summary"></div>
+        <p class="expense-muted">按入住日期和承担家庭生成账单。导入后，在支出明细补填实际付款人即可结算。如已逐间录入房费，请先核对，避免重复。</p>
+        <button id="lodging-expense-import" type="button" class="expense-button">导入住宿账单</button>
+        <p id="lodging-expense-status" class="expense-muted" role="status"></p>
+      </details>
       <h3 id="expense-list-title">支出明细</h3>
       <p id="expense-empty-list" class="expense-muted">记一笔后，明细会显示在这里。</p>
       <ul id="expense-list" class="expense-items"></ul>
@@ -1771,8 +1781,20 @@ const wentangBooking = {
     {type:'舒适浴缸双床房', people:['波','三娘娘','三姨父'], price:429}
   ]
 };
+const nanchangBooking = {
+  night:'初五', hotel:'城宿轻居八一广场店', platform:'智行', breakfast:'无早',
+  rooms:[
+    {type:'城屿双床房', people:['文','大姨父','大娘娘','昊'], price:415},
+    {type:'城屿双床房', people:['莹','莹爸','莹妈','天'], price:415},
+    {type:'青岚大床房', people:['迪','瞿'], price:333},
+    {type:'青岚大床房', people:['二娘娘','梅阿姨','康'], price:333},
+    {type:'青岚大床房', people:['波','阳'], price:333},
+    {type:'青岚大床房', people:['三娘娘','三姨父'], price:333}
+  ]
+};
+const recommendedBookings = {...jiangxiBookings,wentang:wentangBooking,nanchang:nanchangBooking};
 const plans = [
-  {id:'6', name:'推荐方案', color:'#2656a0', region:'江西', endDate:'11', bookings:{...jiangxiBookings,wentang:wentangBooking},
+  {id:'6', name:'推荐方案', color:'#2656a0', region:'江西', endDate:'11', bookings:recommendedBookings,
     outbound:['hefei','wuyuan','huangling','gexiancun','wentang'],
     days:['初一','初二','初三','初四'],
     returnStops:['nanchang','hefei'], returnDays:['初五','初六'],
@@ -2006,8 +2028,9 @@ function roomAssignment(label, groups, booking) {
   details.append(node('summary','',label + ' · ' + groups.length + ' 间 / ' + people + ' 人'));
   if (booking) {
     const total = groups.reduce((sum,room) => sum + room.price,0);
-    details.append(node('p','booking-note',booking.breakfast + ' · ' + booking.cancellation +
-      '（具体时刻以订单为准） · 合计 ' + total.toLocaleString('zh-CN') + ' 元'));
+    const cancellation = booking.cancellation ? ' · ' + booking.cancellation + '（具体时刻以订单为准）' : '';
+    details.append(node('p','booking-note',booking.breakfast + cancellation +
+      ' · 合计 ' + total.toLocaleString('zh-CN') + ' 元'));
     if (booking.note) details.append(node('p','booking-note',booking.note));
   }
   const rooms = node('ol','room-assignment-list');
@@ -2515,6 +2538,64 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
     return currency.format(cents / 100);
   }
 
+  function setupLodgingImport() {
+    const roomFamilies = [
+      {name:'孙晓波', label:'波家', people:['波','三姨父','三娘娘']},
+      {name:'孙文', label:'文家', people:['莹','莹爸','莹妈','天','文','大姨父','大娘娘','昊']},
+      {name:'赵小迪', label:'迪家', people:['二娘娘','梅阿姨','康','迪','瞿','阳']}
+    ];
+    const dates = {'初一':'2027-02-06','初二':'2027-02-07','初三':'2027-02-08','初四':'2027-02-09','初五':'2027-02-10'};
+    const entries = [];
+    const totals = roomFamilies.map(()=>0);
+    const table = element('table','','drive-table');
+    table.setAttribute('aria-label','推荐方案各晚房费');
+    table.createTHead().insertRow().append(...['入住晚',...roomFamilies.map(family=>family.label)]
+      .map(text=>{
+        const cell = element('th',text);
+        cell.scope = 'col';
+        return cell;
+      }));
+    const body = table.createTBody();
+    for (const [place,booking] of Object.entries(recommendedBookings)) {
+      const cents = roomFamilies.map(()=>0);
+      const guests = roomFamilies.map(()=>new Set());
+      for (const room of booking.rooms) {
+        // 波家的房间优先整间归波家，包括与其他家庭混住的房间。
+        const index = roomFamilies.findIndex(family=>room.people.some(person=>family.people.includes(person)));
+        if (index === -1) continue;
+        cents[index] += room.price * 100;
+        for (const person of room.people) {
+          if (roomFamilies[index].people.includes(person)) guests[index].add(person);
+        }
+      }
+      body.insertRow().append(element('td',booking.night),...cents.map(value=>element('td',displayMoney(value))));
+      cents.forEach((value,index)=>{
+        if (!value) return;
+        const family = roomFamilies[index];
+        totals[index] += value;
+        entries.push({
+          id:'recommended-lodging-' + place + '-' + index, cents:value, category:'住宿', date:dates[booking.night],
+          note:booking.night + '晚 · ' + booking.hotel + ' · ' + family.label + '房费',
+          pendingSplit:{participants:[family.name],weights:[1],headcounts:[guests[index].size]}
+        });
+      });
+    }
+    table.createTFoot().insertRow().append(element('td','合计'),...totals.map(value=>element('td',displayMoney(value))));
+    document.getElementById('lodging-expense-summary').append(table);
+    const importStatus = document.getElementById('lodging-expense-status');
+    document.getElementById('lodging-expense-import').addEventListener('click',()=>{
+      let added = 0;
+      const saved = updateLedger(existing=>{
+        const ids = new Set(existing.map(entry=>entry.id));
+        const pending = entries.filter(entry=>!ids.has(entry.id));
+        added = pending.length;
+        return [...pending,...existing];
+      },'');
+      if (!saved) importStatus.textContent = '当前浏览器无法保存住宿账单，请重试。';
+      else importStatus.textContent = added ? '已导入 ' + added + ' 笔住宿账单，垫付人待补填。' : '这些住宿账单已在明细中。';
+    });
+  }
+
   function action(label, description, handler) {
     const button = element('button',label,'expense-button');
     button.type = 'button';
@@ -2840,6 +2921,7 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
   resetForm();
   loadLedger();
   renderLedger();
+  setupLodgingImport();
 })();
 
 </script>
