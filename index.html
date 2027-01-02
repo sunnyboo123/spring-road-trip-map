@@ -995,8 +995,8 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #20
   </section>
   <section class="expense-panel" id="expenses" aria-labelledby="expense-title">
     <header class="expense-heading">
-      <div><h2 id="expense-title">出游记账</h2><p>账单保存在当前浏览器。</p></div>
-      <div class="expense-total">支出合计<strong id="expense-total" aria-live="polite">¥0.00</strong></div>
+      <div><h2 id="expense-title">出游记账</h2><p>账单保存在当前浏览器，刷新后可继续记账。</p></div>
+      <div class="expense-total">已记录支出<strong id="expense-total" aria-live="polite">¥0.00</strong></div>
     </header>
     <div class="expense-grid">
       <form id="expense-form" class="expense-card" aria-labelledby="expense-form-title">
@@ -1052,7 +1052,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #20
         <ul id="expense-summary" class="expense-summary"></ul>
         <div class="expense-list-section" aria-labelledby="expense-aa-title">
           <h3 id="expense-aa-title">家庭 AA 结算</h3>
-          <ul id="expense-aa-totals" class="expense-summary" aria-label="各家全程应摊金额"></ul>
+          <ul id="expense-aa-totals" class="expense-summary" aria-label="各家已均摊金额"></ul>
           <h4 class="expense-muted">待转账（全程合并）</h4>
           <p id="expense-aa-status" class="expense-muted">填写垫付家庭和均摊名单后，这里会显示转账建议。</p>
           <ul id="expense-transfers" class="expense-summary"></ul>
@@ -2606,7 +2606,6 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
       if (!saved) importStatus.textContent = '当前浏览器无法保存住宿账单，请重试。';
       else importStatus.textContent = added ? '已导入 ' + added + ' 笔住宿账单，垫付人待补填。' : '这些住宿账单已在明细中。';
     });
-    return totals;
   }
 
   function familyExpenseRow(label, values) {
@@ -2619,15 +2618,13 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
 
   function renderFamilyExpenses() {
     const byCategory = new Map(familyExpenseCategories.map(name=>[name,new Map()]));
-    let unassigned = 0;
-    let hasLodging = false;
+    let pending = 0;
     for (const expense of expenses) {
       const totals = byCategory.get(expense.category);
       if (!totals) continue;
-      if (expense.category === '住宿') hasLodging = true;
-      const allocation = expense.split ?? expense.pendingSplit;
+      const allocation = expense.settled ? expense.split : undefined;
       if (!allocation) {
-        unassigned += expense.cents;
+        pending += expense.cents;
         continue;
       }
       const amounts = shares(expense.cents,allocation);
@@ -2635,21 +2632,14 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
         totals.set(name,(totals.get(name) ?? 0) + amounts[index]);
       });
     }
-    const rows = familyExpenseCategories.map(name=>{
-      const totals = byCategory.get(name);
-      return name === '住宿' && !hasLodging ? plannedLodging :
-        tripFamilies.map(family=>totals.get(family.name) ?? 0);
-    });
+    const rows = familyExpenseCategories.map(name=>
+      tripFamilies.map(family=>byCategory.get(name).get(family.name) ?? 0));
     document.getElementById('family-expense-categories').replaceChildren(
       ...rows.map((values,index)=>familyExpenseRow(familyExpenseCategories[index],values)));
     document.getElementById('family-expense-totals').replaceChildren(familyExpenseRow('合计',
       tripFamilies.map((family,index)=>rows.reduce((sum,values)=>sum + values[index],0))));
-    const messages = [];
-    if (!hasLodging) messages.push('住宿暂按推荐方案已订房费列示，录入住宿账单后按账单统计。');
-    if (unassigned) messages.push('另有 ' + displayMoney(unassigned) + ' 尚未选择分摊家庭。');
     const note = document.getElementById('family-expense-note');
-    note.textContent = messages.join(' ');
-    note.hidden = !messages.length;
+    note.textContent = '仅汇总已均摊的账单。' + (pending ? '待均摊金额 ' + displayMoney(pending) + '。' : '');
   }
 
   function action(label, description, handler) {
@@ -2669,8 +2659,10 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
       const allocation = aaAllocation(expense);
       if (!allocation) continue;
       const amounts = shares(expense.cents,allocation);
-      allocation.participants.forEach((name,index)=>addTo(totals,name,amounts[index]));
-      if (expense.settled) continue;
+      if (expense.settled) {
+        allocation.participants.forEach((name,index)=>addTo(totals,name,amounts[index]));
+        continue;
+      }
       for (const {from,to,cents} of expenseTransfers(allocation,amounts)) {
         outstanding += cents;
         addTo(balances,from,-cents);
@@ -2679,7 +2671,7 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
     }
     document.getElementById('expense-aa-totals').replaceChildren(...Array.from(totals,([name,cents])=>{
       const row = element('li','','expense-aa-row');
-      row.append(element('span',name + ' 全程应摊'),element('strong',displayMoney(cents)));
+      row.append(element('span',name + ' 已均摊'),element('strong',displayMoney(cents)));
       return row;
     }));
 
@@ -2976,7 +2968,7 @@ choosePlan(initialPlan,requestedPlan ? undefined : places);
     headcountInputs.set(name,{label:countLabel,input:count,title:countTitle});
   }
   resetForm();
-  const plannedLodging = setupLodgingImport();
+  setupLodgingImport();
   loadLedger();
   renderLedger();
 })();
